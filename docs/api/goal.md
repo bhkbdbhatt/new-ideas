@@ -4,7 +4,7 @@
 
 ## Request and response
 
-`GET /goal` takes a bearer token with study-read permission. No parameters or body. Safe to retry. Return JSON with `Cache-Control: private, no-store` on every response. The single summary has no list or pagination. Never return institution IDs, names, individual scores, evidence references, payment details or raw source errors.
+`GET /goal` takes a bearer token with study-read permission, or the httpOnly session cookie issued by `POST /session` for the [browser view](../decisions/004-browser-session.md). No parameters or body. Safe to retry. Return JSON with `Cache-Control: private, no-store` on every response. The single summary has no list or pagination. Never return institution IDs, names, individual scores, evidence references, payment details or raw source errors.
 
 Before approval, return `200` with `decision: AWAITING_APPROVAL`, null dates and null progress. After approval, zero means a verified count of zero. A missing required input must never silently become zero. See the [examples](openapi.yaml) for complete payloads.
 

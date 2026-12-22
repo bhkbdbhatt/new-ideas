@@ -11,6 +11,7 @@ paths:
       description: No query parameters or request body. Safe to retry. All responses require Cache-Control private, no-store.
       security:
         - founderToken: []
+        - founderSession: []
       responses:
         '200':
           description: Latest verified summary
@@ -90,6 +91,11 @@ components:
       type: http
       scheme: bearer
       description: Requires founder study-read permission over HTTPS.
+    founderSession:
+      type: apiKey
+      in: cookie
+      name: goal_session
+      description: Opaque httpOnly session issued by POST /session for the loopback browser view.
   headers:
     Private:
       required: true
