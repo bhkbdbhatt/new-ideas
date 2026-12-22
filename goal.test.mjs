@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from './server.mjs';
+import { summarize } from './study.mjs';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,8 +29,36 @@ function snapshot(n, paid) {
     ...(i < paid && { payment: { receipt: `r${i}`, cleared: '2025-01-20', rupees: 2500 } })
   }));
   return { startDate: '2025-01-01', reviewed: '2025-02-01', evidenceReady: true,
-    approvedOffer: 'A', offers };
+    approvedOffer: 'A', offers, classes: [], orders: [] };
 }
+
+test('approval stages, day 30 and stale close data', () => {
+  const data = { ...snapshot(0,0), reviewed: '2025-01-30' };
+  const now = new Date('2025-01-30T18:29:59Z');
+  assert.equal(summarize(data, now).decision, 'IN_PROGRESS');
+  data.approvedOffer = null;
+  assert.equal(summarize(data, now).decision, 'PREPARE_PILOT');
+  data.evidenceReady = false;
+  assert.equal(summarize(data, now).decision, 'EVIDENCE_REQUIRED');
+  assert.throws(() => summarize(data, new Date('2025-01-30T18:30:00Z')));
+});
+
+test('class totals, signed orders and economics gate founder review', async t => {
+  const read = await study(t);
+  const data = snapshot(5,2);
+  const lesson = {college:'private0', attendance:20, correct:16, incorrect:1, assisted:2, incomplete:1};
+  data.classes = [lesson, {...lesson, college:'private1', correct:15, incorrect:2}];
+  data.orders = [{ college:'private0', signed:'2025-02-01', rupees:25000 }];
+  data.review = { resolved:true, credibleVolume:true, costsRupees:24999 };
+  const [status, body] = await read(data);
+  assert.equal(status, 200);
+  assert.equal(body.progress.successfulClasses, 1);
+  assert.equal(body.production, 'FOUNDER_REVIEW');
+  data.review.costsRupees++;
+  assert.equal((await read(data))[1].production, 'HOLD');
+  lesson.attendance++;
+  assert.equal((await read(data))[0], 503);
+});
 
 test('sales at close distinguish access, rejection, retest and annual review', async t => {
   const read = await study(t);

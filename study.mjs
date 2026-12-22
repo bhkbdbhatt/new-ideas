@@ -13,6 +13,7 @@ function id(value) {
 
 function sales(data, end) {
   const presented = new Set(), paid = new Set(), receipts = new Map();
+  const deliveredOrDue = new Set();
   assert(Array.isArray(data.offers));
   for (const offer of data.offers) {
     const college = id(offer.college);
@@ -27,10 +28,46 @@ function sales(data, end) {
     const record = [college, p.cleared, p.refunded];
     if (receipts.has(id(p.receipt))) assert.deepEqual(receipts.get(p.receipt), record);
     receipts.set(p.receipt, record);
+    deliveredOrDue.add(college);
     if (p.cleared < end && (!p.refunded || p.refunded >= end)) paid.add(college);
   }
   assert(presented.size <= 5);
-  return { presented, paid };
+  return { presented, paid, deliveredOrDue };
+}
+
+function nonnegative(n) {
+  return Number.isSafeInteger(n) && n >= 0;
+}
+
+function outcomes(data, deliveredOrDue) {
+  assert(Array.isArray(data.classes) && Array.isArray(data.orders));
+  const classes = new Set(), orders = new Set();
+  let assessedClasses = 0, successfulClasses = 0;
+  for (const row of data.classes) {
+    const { college, attendance, correct, incorrect, assisted, incomplete } = row;
+    assert(deliveredOrDue.has(college) && !classes.has(college));
+    classes.add(college);
+    assert([attendance, correct, incorrect, assisted, incomplete].every(nonnegative));
+    assert.equal(correct + incorrect + assisted + incomplete, attendance);
+    if (attendance === 0) continue;
+    assessedClasses++;
+    if (correct * 100 >= attendance * 80) successfulClasses++;
+  }
+  for (const order of data.orders) {
+    assert(deliveredOrDue.has(order.college) && !orders.has(order.college));
+    assert(date(order.signed) >= data.startDate && order.signed <= data.reviewed);
+    assert.equal(order.rupees, 25000);
+    orders.add(order.college);
+  }
+  return { assessedClasses, successfulClasses, signedAnnualOrders: orders.size };
+}
+
+function readyForReview(review, results) {
+  if (review === undefined) return false;
+  assert(typeof review.resolved === 'boolean' && typeof review.credibleVolume === 'boolean');
+  assert(nonnegative(review.costsRupees));
+  return review.resolved && review.credibleVolume && results.successfulClasses > 0 &&
+    results.signedAnnualOrders * 25000 > review.costsRupees;
 }
 
 export function summarize(data, now = new Date()) {
@@ -50,7 +87,9 @@ export function summarize(data, now = new Date()) {
     assert(data.evidenceReady);
     id(data.approvedOffer);
   }
-  const { presented, paid } = sales(data, end);
+  const { presented, paid, deliveredOrDue } = sales(data, end);
+  const results = outcomes(data, deliveredOrDue);
+  const ready = readyForReview(data.review, results);
   let decision;
   if (!data.evidenceReady) decision = 'EVIDENCE_REQUIRED';
   else if (!closed) decision = data.approvedOffer ? 'IN_PROGRESS' : 'PREPARE_PILOT';
@@ -59,8 +98,8 @@ export function summarize(data, now = new Date()) {
   else decision = paid.size === 1 ? 'RETEST' : 'REVIEW_ANNUAL';
 
   return {
-    decision, production: 'HOLD', startDate, deadlineExclusive: `${end}T00:00:00+05:30`,
-    progress: { presentations: presented.size, paidPilots: paid.size,
-      assessedClasses: 0, successfulClasses: 0, signedAnnualOrders: 0 }
+    decision, startDate, deadlineExclusive: `${end}T00:00:00+05:30`,
+    production: decision === 'REVIEW_ANNUAL' && ready ? 'FOUNDER_REVIEW' : 'HOLD',
+    progress: { presentations: presented.size, paidPilots: paid.size, ...results }
   };
 }
