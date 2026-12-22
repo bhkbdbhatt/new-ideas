@@ -1,6 +1,6 @@
 # GET /goal — Gujarati AI pilot study
 
-**Proposed contract only.** [OpenAPI 3.1](openapi.yaml) describes one founder-only summary for the [30-day study](../../tasks/plan.md). The study can run entirely from the checklist. This design introduces no server, student accounts, payment processing or automatic approval.
+[OpenAPI 3.1](openapi.yaml) describes one founder-only summary for the [30-day study](../../tasks/plan.md). The [local Node.js server](../../README.md#local-study-api) reads reviewed evidence. It cannot process payments or approve spending.
 
 ## Request and response
 
@@ -10,7 +10,7 @@ Before approval, return `200` with `decision: AWAITING_APPROVAL`, null dates and
 
 ## Evidence boundary
 
-Read one internally consistent, founder-reviewed snapshot. The following mapping defines what a future reader needs from the [working files](../../tasks/todo.md); it does not require parsing free-form Markdown automatically.
+Read one internally consistent, founder-reviewed snapshot. The founder consolidates the [working files](../../tasks/todo.md) manually. The server does not independently verify source documents.
 
 | Source | Required interpretation |
 |---|---|
@@ -24,7 +24,7 @@ Validate dates, types, references, offer version and totals before summarising. 
 
 ## Decision order
 
-Proposed time convention: day 1 is the approved start date in Asia/Kolkata. The exclusive deadline is local midnight after day 30. Use evidence strictly before that instant for sales. Freeze those counts at close; later classroom and annual evidence may update production review separately. Record later payments separately and honour all paid sessions.
+Day 1 is the approved start date in Asia/Kolkata. The exclusive deadline is local midnight after day 30. Use evidence strictly before that instant for sales. Freeze those counts at close; later classroom and annual evidence may update production review separately. Record later payments separately and honour all paid sessions.
 
 Apply the first matching row, following [ADR-002](../decisions/002-paid-pilot.md):
 
@@ -41,8 +41,41 @@ Apply the first matching row, following [ADR-002](../decisions/002-paid-pilot.md
 
 `production` remains `HOLD` unless the result is `REVIEW_ANNUAL`, paid sessions are fulfilled or resolved, at least one class meets the agreed target, a signed annual order exists, contribution is positive and the founder has documented credible break-even volume. Only then return `FOUNDER_REVIEW`. The founder retains the spending decision. With no signed orders, contribution per customer remains unknown.
 
+## Private snapshot
+
+`GOAL_TOKEN` is the founder credential; an optional distinct `GOAL_DENIED_TOKEN` represents a known caller without read permission (403). Use random 64-character hex strings. Unknown credentials return 401. Restart to rotate credentials. No credentials belong in the snapshot.
+
+`GOAL_SNAPSHOT` selects one UTF-8 JSON file, read on each authorised request. Only configure this for an approved study. Publish a complete replacement atomically and restrict write access to the reviewer. Example with synthetic evidence:
+
+```json
+{
+  "startDate": "2025-01-01",
+  "reviewed": "2025-02-01",
+  "evidenceReady": true,
+  "approvedOffer": "A",
+  "offers": [
+    {
+      "college": "C1", "version": "A", "verified": true,
+      "presented": "2025-01-15",
+      "payment": {"receipt": "R1", "cleared": "2025-01-20", "rupees": 2500}
+    }
+  ],
+  "classes": [
+    {"college": "C1", "attendance": 20, "correct": 16, "incorrect": 1, "assisted": 2, "incomplete": 1}
+  ],
+  "orders": []
+}
+```
+
+This returns `INCOMPLETE_ACCESS` and `HOLD`. All dates are local `YYYY-MM-DD`. `reviewed` is the evidence review date; after close it must be on or after the exclusive deadline. A pre-close snapshot cannot support a final verdict. Preserve original evidence dates across updates: the service filters by date and does not retain a historical ledger.
+
+- `evidenceReady` attests to the official outcome and observed gap. Set `approvedOffer` to null until rehearsal and terms are approved. Use short opaque IDs (1–64 letters A–Z or a–z, digits, `_`, `-`).
+- Include only qualified meetings. `verified: true` attests to buyer qualification, meeting evidence and identical written terms. Omit `payment` for pending or declined offers. Add `payment.refunded` as a date for refunds. Use the same receipt ID on repeated records.
+- `offers`, `classes` and `orders` are required arrays. Empty means confirmed zero records. Use one class and at most one signed order per paid college. `correct` and `incorrect` refer to independent work. Example order: `{"college":"C1","signed":"2025-02-01","rupees":25000}`.
+- Omit `review` until the founder has checked all obligations and economics. Example: `{"resolved":true,"credibleVolume":true,"costsRupees":19000}`. `resolved` covers every paid session. Use total first-year variable costs across the cohort, including unsuccessful sales and labour, in whole rupees. Compare against ₹25,000 per signed order. Fixed costs inform the separate `credibleVolume` assessment.
+
 ## Compatibility and checks
 
 Clients should ignore new optional response fields and keep production on hold for unrecognised decisions. Preserve field meanings and enum values. Display errors by stable code; messages may change. Retry `503` with bounded backoff. Correct input or access before retrying `400`, `401` or `403`.
 
-Acceptance cases for a future implementation: four presentations and two payments at close → `INCOMPLETE_ACCESS`; five and one plus a pending transfer → `RETEST`; five and two with no annual order → `REVIEW_ANNUAL` and `HOLD`; 16 independent passes out of 20 → successful class; mismatched attendance totals → `503`. These are synthetic cases.
+Acceptance cases: four presentations and two payments at close → `INCOMPLETE_ACCESS`; five and one plus a pending transfer → `RETEST`; five and two with no annual order → `REVIEW_ANNUAL` and `HOLD`; 16 independent passes out of 20 → successful class; mismatched attendance totals → `503`. These are synthetic cases.

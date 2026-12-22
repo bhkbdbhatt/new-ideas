@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Gujarati AI pilot study
   version: 0.1.0
-  description: Proposed founder-only study summary. No deployed service.
+  description: Founder-only study summary. Local implementation; no public deployment.
 paths:
   /goal:
     get:

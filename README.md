@@ -10,7 +10,7 @@ This workspace contains a proposed 30-day study of whether Gujarat colleges will
 2. Use the [checklist](tasks/todo.md) to verify the syllabus and qualify buyers in parallel. Document a specific teaching problem before preparing a sample.
 3. At day 14, review the lesson and offer. At day 30, reconcile payments even if fewer than five meetings took place. Deliver every paid pilot under the agreed terms.
 
-This is a field study. There are no installation, build or test commands. Each checklist task specifies the evidence needed to verify it.
+Each checklist task specifies the evidence needed to verify it. Running the optional local API does not start the study.
 
 ## Decision records
 
@@ -20,9 +20,21 @@ This is a field study. There are no installation, build or test commands. Each c
 | [ADR-002: Paid pilot and production criteria](docs/decisions/002-paid-pilot.md) | What evidence warrants asking for annual orders or funding production? |
 | [ADR-003: Evidence and privacy](docs/decisions/003-evidence-and-privacy.md) | How can we verify payments and classroom results while limiting personal data? |
 
-## Proposed interface
+## Local study API
 
-[GET /goal](docs/api/goal.md) defines a private summary of the study decision and production criteria. The [OpenAPI contract](docs/api/openapi.yaml) is a design for future use. No endpoint is running.
+[GET /goal](docs/api/goal.md) serves a private summary matching the [OpenAPI contract](docs/api/openapi.yaml). Use Node.js 24.2+ with no package installation or build. Run `node --test` for the test suite.
+
+PowerShell local check (generates an ephemeral credential without printing it):
+
+```powershell
+$env:GOAL_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$server = Start-Process node -ArgumentList 'server.mjs' -PassThru -NoNewWindow
+Invoke-RestMethod http://127.0.0.1:8787/goal -Headers @{Authorization="Bearer $env:GOAL_TOKEN"}
+Stop-Process -Id $server.Id
+Remove-Item Env:GOAL_TOKEN
+```
+
+Wait for startup before sending the request. Without `GOAL_SNAPSHOT`, the service reports `AWAITING_APPROVAL`. For an approved study set that variable to the absolute path of a [private JSON snapshot](docs/api/goal.md#private-snapshot) before launching. Keep credentials and data outside this repository. The process binds only to loopback; use HTTPS and appropriate access controls before any remote deployment.
 
 ## Updating the study
 
