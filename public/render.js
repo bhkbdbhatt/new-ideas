@@ -1,4 +1,4 @@
-import { el, heading, paragraph, tag, button, content, clear, announce } from './dom.js';
+import { el, heading, paragraph, tag, button, content, announce } from './dom.js';
 
 const DECISIONS = {
   AWAITING_APPROVAL: ['Awaiting approval', 'Agree the start date, day-30 deadline, thresholds and time budget before collecting evidence.'],
@@ -48,7 +48,7 @@ function progressList(p) {
 }
 
 export function renderGoal(data, reload) {
-  clear();
+  content.replaceChildren();
   const [label, action] = DECISIONS[data.decision] || ['Unknown decision', 'Check the API contract.'];
   const [prodLabel, prodAction] = PRODUCTION[data.production] || ['Unknown', 'Check the API contract.'];
   const reviewVariant = data.production === 'FOUNDER_REVIEW' ? 'green' : 'grey';

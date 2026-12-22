@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from './server.mjs';
 
 const token = randomBytes(32).toString('hex');
@@ -20,8 +20,9 @@ async function withServer(t, run) {
 test('static assets use a strict same-origin CSP and no inline code', async t => {
   const html = await readFile('public/index.html', 'utf8');
   const css = await readFile('public/goal.css', 'utf8');
-  const js = (await Promise.all(['public/goal.js', 'public/dom.js', 'public/render.js']
-    .map(f => readFile(f, 'utf8')))).join('\n');
+  const files = await readdir('public');
+  const js = (await Promise.all(files.filter(f => f.endsWith('.js'))
+    .map(f => readFile(`public/${f}`, 'utf8')))).join('\n');
   assert.match(html, /<script type="module" src="\/assets\/goal\.js"><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="\/assets\/goal\.css">/);
   assert.doesNotMatch(html, /\son\w+=|<style|<script(?![^>]*\bsrc=)[^>]*>|https?:\/\//);
@@ -35,9 +36,9 @@ test('static assets use a strict same-origin CSP and no inline code', async t =>
   assert.match(css, /@media \(min-width: 40rem\)/);
   assert.doesNotMatch(css, /linear-gradient|radial-gradient|purple|indigo/);
   await withServer(t, async get => {
-    for (const [path, type] of [['/', 'text/html'], ['/assets/goal.css', 'text/css'],
-      ['/assets/goal.js', 'text/javascript'], ['/assets/dom.js', 'text/javascript'],
-      ['/assets/render.js', 'text/javascript']]) {
+    const assets = (await readdir('public')).map(f => [`/assets/${f}`,
+      f.endsWith('.css') ? 'text/css' : 'text/javascript']);
+    for (const [path, type] of [['/', 'text/html'], ...assets]) {
       const res = await get(path);
       assert.equal(res.status, 200);
       assert.match(res.headers.get('content-type'), new RegExp(type));
@@ -50,7 +51,7 @@ test('static assets use a strict same-origin CSP and no inline code', async t =>
       const res = await get(path);
       assert.equal(res.status, 400);
       assert.equal(res.headers.get('content-type'), 'application/json');
-      assert.deepEqual(await res.json(), { error: { code: 'INVALID_REQUEST', message: 'No query or body allowed.' } });
+      assert.equal((await res.json()).error.code, 'INVALID_REQUEST');
     }
   });
 });

@@ -1,0 +1,21 @@
+{
+  "name": "gujarati-ai-validation-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Private, database-backed 30-day validation workbench for the Gujarati Level-1 AI pilot.",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node scripts/dev.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@embedded-postgres/windows-x64": "^19.0.0-beta.20",
+    "embedded-postgres": "^19.0.0-beta.20"
+  }
+}
