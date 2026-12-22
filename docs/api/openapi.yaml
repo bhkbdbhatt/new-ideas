@@ -1,0 +1,158 @@
+openapi: 3.1.0
+info:
+  title: Gujarati AI pilot study
+  version: 0.1.0
+  description: Proposed founder-only study summary. No deployed service.
+paths:
+  /goal:
+    get:
+      operationId: getGoal
+      summary: Read the current study decision and production review status
+      description: No query parameters or request body. Safe to retry. All responses require Cache-Control private, no-store.
+      security:
+        - founderToken: []
+      responses:
+        '200':
+          description: Latest verified summary
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/Private'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Goal'
+              examples:
+                proposed:
+                  value:
+                    decision: AWAITING_APPROVAL
+                    production: HOLD
+                    startDate: null
+                    deadlineExclusive: null
+                    progress: null
+                syntheticReview:
+                  value:
+                    decision: REVIEW_ANNUAL
+                    production: HOLD
+                    startDate: '2027-01-01'
+                    deadlineExclusive: '2027-01-31T00:00:00+05:30'
+                    progress:
+                      presentations: 5
+                      paidPilots: 2
+                      assessedClasses: 1
+                      successfulClasses: 1
+                      signedAnnualOrders: 0
+        '400':
+          description: INVALID_REQUEST — unexpected parameters or body
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/Private'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: UNAUTHENTICATED — missing or invalid token
+          headers:
+            WWW-Authenticate:
+              required: true
+              schema: {type: string, const: Bearer}
+            Cache-Control:
+              $ref: '#/components/headers/Private'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: FORBIDDEN — missing study-read permission
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/Private'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: EVIDENCE_UNAVAILABLE — required evidence missing or inconsistent
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/Private'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: EVIDENCE_UNAVAILABLE
+                  message: The study summary could not be verified.
+components:
+  securitySchemes:
+    founderToken:
+      type: http
+      scheme: bearer
+      description: Requires founder study-read permission over HTTPS.
+  headers:
+    Private:
+      required: true
+      schema: {type: string, const: 'private, no-store'}
+  schemas:
+    Goal:
+      type: object
+      required: [decision, production, startDate, deadlineExclusive, progress]
+      properties:
+        decision:
+          type: string
+          enum: [AWAITING_APPROVAL, EVIDENCE_REQUIRED, PREPARE_PILOT, IN_PROGRESS, INCOMPLETE_ACCESS, PARK, RETEST, REVIEW_ANNUAL]
+        production:
+          type: string
+          enum: [HOLD, FOUNDER_REVIEW]
+        startDate: {type: [string, 'null'], format: date}
+        deadlineExclusive: {type: [string, 'null'], format: date-time}
+        progress:
+          oneOf:
+            - {type: 'null'}
+            - $ref: '#/components/schemas/Progress'
+      allOf:
+        - if:
+            properties:
+              decision: {const: AWAITING_APPROVAL}
+          then:
+            properties:
+              startDate: {type: 'null'}
+              deadlineExclusive: {type: 'null'}
+              progress: {type: 'null'}
+          else:
+            properties:
+              startDate: {type: string}
+              deadlineExclusive: {type: string}
+              progress: {type: object}
+        - if:
+            properties:
+              production: {const: FOUNDER_REVIEW}
+          then:
+            properties:
+              decision: {const: REVIEW_ANNUAL}
+              progress:
+                properties:
+                  successfulClasses: {minimum: 1}
+                  signedAnnualOrders: {minimum: 1}
+    Progress:
+      type: object
+      required: [presentations, paidPilots, assessedClasses, successfulClasses, signedAnnualOrders]
+      properties:
+        presentations: {type: integer, minimum: 0, maximum: 5}
+        paidPilots: {type: integer, minimum: 0, maximum: 5}
+        assessedClasses: {type: integer, minimum: 0}
+        successfulClasses: {type: integer, minimum: 0}
+        signedAnnualOrders: {type: integer, minimum: 0}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, EVIDENCE_UNAVAILABLE]
+            message: {type: string, minLength: 1}
