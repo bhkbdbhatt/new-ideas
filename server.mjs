@@ -1,7 +1,6 @@
 import { createServer as httpServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { summarize } from './study.mjs';
 
 const STATIC = {
@@ -47,9 +46,9 @@ export function createServer({ token, denied, path }) {
 
   return httpServer(async (req, res) => {
     const route = req.url.split('?')[0];
-    const html = req.method === 'GET' && Object.hasOwn(STATIC, route);
+    const html = req.method === 'GET' && !req.url.includes('?') && Object.hasOwn(STATIC, route);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Type', html ? STATIC[req.url][1] : 'application/json');
+    res.setHeader('Content-Type', html ? STATIC[route][1] : 'application/json');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -62,7 +61,7 @@ export function createServer({ token, denied, path }) {
 
     if (req.method === 'GET' && Object.hasOwn(STATIC, route)) {
       try {
-        return res.end(await readFile(join(process.cwd(), STATIC[route][0])));
+        return res.end(await readFile(new URL(`./${STATIC[route][0]}`, import.meta.url)));
       } catch { return fail(503, 'EVIDENCE_UNAVAILABLE', 'The page could not be loaded.'); }
     }
     if (route !== '/goal' && route !== '/session')

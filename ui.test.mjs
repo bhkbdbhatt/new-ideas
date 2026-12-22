@@ -46,6 +46,12 @@ test('static assets use a strict same-origin CSP and no inline code', async t =>
       assert.match(res.headers.get('content-security-policy'), /form-action 'self'/);
       assert.equal(res.headers.get('x-frame-options'), 'DENY');
     }
+    for (const path of ['/?unexpected=1', '/assets/goal.css?v=1']) {
+      const res = await get(path);
+      assert.equal(res.status, 400);
+      assert.equal(res.headers.get('content-type'), 'application/json');
+      assert.deepEqual(await res.json(), { error: { code: 'INVALID_REQUEST', message: 'No query or body allowed.' } });
+    }
   });
 });
 
